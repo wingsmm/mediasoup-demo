@@ -391,33 +391,42 @@ class Worker extends enhancedEvents_1.EnhancedEventEmitter {
     /**
      * Create a Router.
      */
+    // TODO : create router
     async createRouter({ mediaCodecs, appData, } = {}) {
-        logger.debug('createRouter()');
-        if (appData && typeof appData !== 'object') {
-            throw new TypeError('if given, appData must be an object');
-        }
-        // Clone given media codecs to not modify input data.
-        const clonedMediaCodecs = utils.clone(mediaCodecs);
-        // This may throw.
-        const rtpCapabilities = ortc.generateRouterRtpCapabilities(clonedMediaCodecs);
-        const routerId = utils.generateUUIDv4();
-        // Get flatbuffer builder.
-        const createRouterRequestOffset = new FbsWorker.CreateRouterRequestT(routerId).pack(this.#channel.bufferBuilder);
-        await this.#channel.request(FbsRequest.Method.WORKER_CREATE_ROUTER, FbsRequest.Body.Worker_CreateRouterRequest, createRouterRequestOffset);
-        const data = { rtpCapabilities };
-        const router = new Router_1.Router({
-            internal: {
-                routerId,
-            },
-            data,
-            channel: this.#channel,
-            appData,
-        });
-        this.#routers.add(router);
-        router.on('@close', () => this.#routers.delete(router));
-        // Emit observer event.
-        this.#observer.safeEmit('newrouter', router);
-        return router;
+      logger.debug("createRouter()");
+      if (appData && typeof appData !== "object") {
+        throw new TypeError("if given, appData must be an object");
+      }
+      // Clone given media codecs to not modify input data.
+      const clonedMediaCodecs = utils.clone(mediaCodecs);
+      // This may throw.
+      const rtpCapabilities =
+        ortc.generateRouterRtpCapabilities(clonedMediaCodecs);
+      const routerId = utils.generateUUIDv4();
+      // Get flatbuffer builder.
+      const createRouterRequestOffset = new FbsWorker.CreateRouterRequestT(
+        routerId
+      ).pack(this.#channel.bufferBuilder);
+      // create router
+      await this.#channel.request(
+        FbsRequest.Method.WORKER_CREATE_ROUTER,
+        FbsRequest.Body.Worker_CreateRouterRequest,
+        createRouterRequestOffset
+      );
+      const data = { rtpCapabilities };
+      const router = new Router_1.Router({
+        internal: {
+          routerId,
+        },
+        data,
+        channel: this.#channel,
+        appData,
+      });
+      this.#routers.add(router);
+      router.on("@close", () => this.#routers.delete(router));
+      // Emit observer event.
+      this.#observer.safeEmit("newrouter", router);
+      return router;
     }
     workerDied(error) {
         if (this.#closed) {
