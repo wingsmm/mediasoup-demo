@@ -1,110 +1,100 @@
-# Ignore these pylint warnings, conventions and refactoring messages:
-# - W0301: Unnecessary semicolon (unnecessary-semicolon)
-# - W0622: Redefining built-in 'format' (redefined-builtin)
-# - W0702: No exception type(s) specified (bare-except)
-# - C0114: Missing module docstring (missing-module-docstring)
-# - C0301: Line too long (line-too-long)
-#
-# pylint: disable=W0301,W0622,W0702,C0114,C0301
-
-#
-# This is a tasks.py file for the Python invoke package:
-# https://docs.pyinvoke.org/.
-#
-# It's a replacement of our Makefile with same tasks.
-#
-# Usage:
-#   pip install invoke
+# 忽略以下 pylint 警告、约定和重构消息：  
+# - W0301: 不必要的分号（unnecessary-semicolon）  
+# - W0622: 重新定义了内置函数 'format'（redefined-builtin）  
+# - W0702: 没有指定异常类型（bare-except）  
+# - C0114: 缺少模块文档字符串（missing-module-docstring）  
+# - C0301: 行太长（line-too-long）  
+#  
+# pylint: disable=W0301,W0622,W0702,C0114,C0301  
+  
+#  
+# 这是一个为 Python invoke 包设计的 tasks.py 文件：  
+# https://docs.pyinvoke.org/。  
+#  
+# 它是我们 Makefile 的替代品，具有相同的任务。  
+#  
+# 使用方法：  
+#   pip install invoke  
 #   invoke --list
-#
 
-import sys;
-import os;
-import inspect;
-import shutil;
-# We import this from a custom location and pylint doesn't know.
-from invoke import task, call; # pylint: disable=import-error
-
-MEDIASOUP_BUILDTYPE = os.getenv('MEDIASOUP_BUILDTYPE') or 'Release';
-WORKER_DIR = os.path.dirname(os.path.abspath(
-    inspect.getframeinfo(inspect.currentframe()).filename
-));
-# NOTE: MEDIASOUP_OUT_DIR is overrided by build.rs.
-MEDIASOUP_OUT_DIR = os.getenv('MEDIASOUP_OUT_DIR') or f'{WORKER_DIR}/out';
-MEDIASOUP_INSTALL_DIR = os.getenv('MEDIASOUP_INSTALL_DIR') or f'{MEDIASOUP_OUT_DIR}/{MEDIASOUP_BUILDTYPE}';
-BUILD_DIR = os.getenv('BUILD_DIR') or f'{MEDIASOUP_INSTALL_DIR}/build';
-# Custom pip folder for invoke package.
-# NOTE: We invoke `pip install` always with `--no-user` to make it not complain
-# about "can not combine --user and --target".
-PIP_INVOKE_DIR = f'{MEDIASOUP_OUT_DIR}/pip_invoke';
-# Custom pip folder for meson and ninja packages.
-PIP_MESON_NINJA_DIR = f'{MEDIASOUP_OUT_DIR}/pip_meson_ninja';
-# Custom pip folder for pylint package.
-# NOTE: We do this because using --target and --upgrade in `pip install` is not
-# supported and a latter invokation entirely replaces the bin folder.
-PIP_PYLINT_DIR = f'{MEDIASOUP_OUT_DIR}/pip_pylint';
-# If available (only on some *nix systems), os.sched_getaffinity(0) gets set of
-# CPUs the calling thread is restricted to. Instead, os.cpu_count() returns the
-# total number of CPUs in a system (it doesn't take into account how many of them
-# the calling thread can use).
-NUM_CORES = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count();
-PYTHON = os.getenv('PYTHON') or sys.executable;
-MESON = os.getenv('MESON') or f'{PIP_MESON_NINJA_DIR}/bin/meson';
-MESON_VERSION = os.getenv('MESON_VERSION') or '1.3.0';
-# MESON_ARGS can be used to provide extra configuration parameters to meson,
-# such as adding defines or changing optimization options. For instance, use
-# `MESON_ARGS="-Dms_log_trace=true -Dms_log_file_line=true" npm i` to compile
-# worker with tracing and enabled.
-# NOTE: On Windows make sure to add `--vsenv` or have MSVS environment already
-# active if you override this parameter.
-MESON_ARGS = os.getenv('MESON_ARGS') if os.getenv('MESON_ARGS') else '--vsenv' if os.name == 'nt' else '';
-# Let's use a specific version of ninja to avoid buggy version 1.11.1:
-# https://mediasoup.discourse.group/t/partly-solved-could-not-detect-ninja-v1-8-2-or-newer/
-# https://github.com/ninja-build/ninja/issues/2211
-# https://github.com/ninja-build/ninja/issues/2212
-NINJA_VERSION = os.getenv('NINJA_VERSION') or '1.10.2.4';
-PYLINT_VERSION = os.getenv('PYLINT_VERSION') or '3.0.2';
-NPM = os.getenv('NPM') or 'npm';
-DOCKER = os.getenv('DOCKER') or 'docker';
-# pty=True in ctx.run() is not available on Windows so if stdout is not a TTY
-# let's assume PTY is not supported. Related issue in invoke project:
-# https://github.com/pyinvoke/invoke/issues/561
-PTY_SUPPORTED = sys.stdout.isatty();
-# Use sh (widely supported, more than bash) if not in Windows.
-SHELL = '/bin/sh' if not os.name == 'nt' else None;
-
-# Disable `*.pyc` files creation.
-os.environ['PYTHONDONTWRITEBYTECODE'] = 'true';
-
-# Instruct meson where to look for ninja binary.
-if os.name == 'nt':
-    # Windows is, of course, special.
-    os.environ['NINJA'] = f'{PIP_MESON_NINJA_DIR}/bin/ninja.exe';
-else:
-    os.environ['NINJA'] = f'{PIP_MESON_NINJA_DIR}/bin/ninja';
-
-# Instruct Python where to look for modules it needs, such that meson actually
-# runs from installed location.
-# NOTE: On Windows we must use ; instead of : to separate paths.
-PYTHONPATH = os.getenv('PYTHONPATH') or '';
-if os.name == 'nt':
-    os.environ['PYTHONPATH'] = f'{PIP_INVOKE_DIR};{PIP_MESON_NINJA_DIR};{PIP_PYLINT_DIR};{PYTHONPATH}';
-else:
+import sys;  
+import os;  
+import inspect;  
+import shutil;  
+# 我们从一个自定义位置导入这个，而 pylint 不知道它。  
+from invoke import task, call; # pylint: disable=import-error  
+  
+# 获取环境变量或默认值来设置构建类型。  
+MEDIASOUP_BUILDTYPE = os.getenv('MEDIASOUP_BUILDTYPE') or 'Release';  # 构建类型（Release 或 Debug）
+# 获取当前脚本文件的绝对路径的目录名。  
+WORKER_DIR = os.path.dirname(os.path.abspath(  
+    inspect.getframeinfo(inspect.currentframe()).filename  
+));  
+# 输出目录，可能会被 build.rs 覆盖。  
+MEDIASOUP_OUT_DIR = os.getenv('MEDIASOUP_OUT_DIR') or f'{WORKER_DIR}/out';  # 输出目录路径
+# 安装目录，基于构建类型。  
+MEDIASOUP_INSTALL_DIR = os.getenv('MEDIASOUP_INSTALL_DIR') or f'{MEDIASOUP_OUT_DIR}/{MEDIASOUP_BUILDTYPE}';  
+# 构建目录。  
+BUILD_DIR = os.getenv('BUILD_DIR') or f'{MEDIASOUP_INSTALL_DIR}/build';  
+# 为 invoke 包自定义 pip 文件夹。  
+PIP_INVOKE_DIR = f'{MEDIASOUP_OUT_DIR}/pip_invoke';  
+# 为 meson 和 ninja 包自定义 pip 文件夹。  
+PIP_MESON_NINJA_DIR = f'{MEDIASOUP_OUT_DIR}/pip_meson_ninja';  
+# 为 pylint 包自定义 pip 文件夹。  
+PIP_PYLINT_DIR = f'{MEDIASOUP_OUT_DIR}/pip_pylint';  
+# 获取可用的 CPU 核心数。  
+NUM_CORES = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count();  
+# 获取 Python 解释器路径。  
+PYTHON = os.getenv('PYTHON') or sys.executable;  
+# 获取 Meson 命令的路径。  
+MESON = os.getenv('MESON') or f'{PIP_MESON_NINJA_DIR}/bin/meson';  
+# Meson 版本。  
+MESON_VERSION = os.getenv('MESON_VERSION') or '1.3.0';  
+# MESON_ARGS 可以用来为 meson 提供额外的配置参数。  
+MESON_ARGS = os.getenv('MESON_ARGS') if os.getenv('MESON_ARGS') else '--vsenv' if os.name == 'nt' else '';  
+# 使用特定版本的 ninja 以避免 bug。  
+NINJA_VERSION = os.getenv('NINJA_VERSION') or '1.10.2.4';  
+# Pylint 版本。  
+PYLINT_VERSION = os.getenv('PYLINT_VERSION') or '3.0.2';  
+# NPM 命令的路径。  
+NPM = os.getenv('NPM') or 'npm';  
+# Docker 命令的路径。  
+DOCKER = os.getenv('DOCKER') or 'docker';  
+# 在 Windows 上，ctx.run() 中的 pty=True 不可用，所以如果 stdout 不是 TTY，则假设不支持 PTY。  
+PTY_SUPPORTED = sys.stdout.isatty();  
+# 如果不在 Windows 上，使用 sh（比 bash 更广泛支持）。  
+SHELL = '/bin/sh' if not os.name == 'nt' else None;  
+  
+# 禁用 `*.pyc` 文件的创建。  
+os.environ['PYTHONDONTWRITEBYTECODE'] = 'true';  
+  
+# 指示 meson 在哪里查找 ninja 二进制文件。  
+if os.name == 'nt':  
+    # Windows 当然是特殊的。  
+    os.environ['NINJA'] = f'{PIP_MESON_NINJA_DIR}/bin/ninja.exe';  
+else:  
+    os.environ['NINJA'] = f'{PIP_MESON_NINJA_DIR}/bin/ninja';  
+  
+# 指示 Python 在哪里查找它需要的模块，以便 meson 实际从安装位置运行。  
+# 注意：在 Windows 上，我们必须使用 ; 而不是 : 来分隔路径。  
+PYTHONPATH = os.getenv('PYTHONPATH') or '';  
+if os.name == 'nt':  
+    os.environ['PYTHONPATH'] = f'{PIP_INVOKE_DIR};{PIP_MESON_NINJA_DIR};{PIP_PYLINT_DIR};{PYTHONPATH}';  
+else:  
     os.environ['PYTHONPATH'] = f'{PIP_INVOKE_DIR}:{PIP_MESON_NINJA_DIR}:{PIP_PYLINT_DIR}:{PYTHONPATH}';
-
 
 @task
 def meson_ninja(ctx):
     """
-    Install meson and ninja (also update Python pip and setuptools packages)
+    安装 meson 和 ninja（同时更新 Python pip 和 setuptools 包）  
+    
     """
     if os.path.isfile(MESON):
         return;
 
-    # Updated pip and setuptools are needed for meson.
-    # `--system` is not present everywhere and is only needed as workaround for
-    # Debian-specific issue (copied from https://github.com/gluster/gstatus/pull/33),
-    # fallback to command without `--system` if the first one fails.
+    # meson 需要更新 pip 和 setuptools。  
+    # `--system` 并非在所有地方都存在，并且仅作为 Debian 特定问题的解决方案（从 https://github.com/gluster/gstatus/pull/33 复制而来），  
+    # 如果第一个命令失败，则回退到不带 `--system` 选项的命令。
     try:
         ctx.run(
             f'"{PYTHON}" -m pip install --system --upgrade --no-user --target "{PIP_MESON_NINJA_DIR}" pip setuptools',
@@ -120,12 +110,10 @@ def meson_ninja(ctx):
             shell=SHELL
         );
 
-    # Workaround for NixOS and Guix that don't work with pre-built binaries, see:
-    # https://github.com/NixOS/nixpkgs/issues/142383.
+    # 对于不支持预编译二进制文件的 NixOS 和 Guix 的解决方案，见：https://github.com/NixOS/nixpkgs/issues/142383。 
     pip_build_binaries = '--no-binary :all:' if os.path.isfile('/etc/NIXOS') or os.path.isdir('/etc/guix') else '';
 
-    # Install meson and ninja using pip into our custom location, so we don't
-    # depend on system-wide installation.
+    # 使用 pip 在我们的自定义位置安装 meson 和 ninja，以便我们不依赖于系统级安装。  
     ctx.run(
         f'"{PYTHON}" -m pip install --upgrade --no-user --target "{PIP_MESON_NINJA_DIR}" {pip_build_binaries} meson=={MESON_VERSION} ninja=={NINJA_VERSION}',
         echo=True,
@@ -298,17 +286,17 @@ def libmediasoup_worker(ctx):
         );
 
 
-@task(pre=[setup, flatc])
+@task(pre=[setup, flatc]) # 前置任务：meson_ninja 
 def xcode(ctx):
     """
-    Setup Xcode project
+    设置 Xcode 项目  
     """
-    with ctx.cd(f'"{WORKER_DIR}"'):
+    with ctx.cd(f'"{WORKER_DIR}"'): # 切换到项目根目录
         ctx.run(
-            f'"{MESON}" setup --buildtype {MEDIASOUP_BUILDTYPE.lower()} --backend xcode "{MEDIASOUP_OUT_DIR}/xcode"',
-            echo=True,
-            pty=PTY_SUPPORTED,
-            shell=SHELL
+            f'"{MESON}" setup --buildtype {MEDIASOUP_BUILDTYPE.lower()} --backend xcode "{MEDIASOUP_OUT_DIR}/xcode"', # 使用 Meson 设置 Xcode 项目
+            echo=True, # 打印命令
+            pty=PTY_SUPPORTED, # 是否支持伪终端
+            shell=SHELL # 使用哪个 shell
         );
 
 
