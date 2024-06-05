@@ -9,10 +9,11 @@
 namespace RTC
 {
 	/* Instance methods. */
-
+	// RTC::UdpSocket的构造函数，用于绑定IP地址和端口
 	UdpSocket::UdpSocket(
 	  Listener* listener, std::string& ip, uint16_t port, RTC::Transport::SocketFlags& flags)
 	  : // This may throw.
+	    // 调用PortManager的BindUdp方法绑定端口，并传递给UdpSocketHandle的构造函数
 	    ::UdpSocketHandle::UdpSocketHandle(RTC::PortManager::BindUdp(ip, port, flags)),
 	    listener(listener), fixedPort(true)
 	{
@@ -27,6 +28,7 @@ namespace RTC
 	  RTC::Transport::SocketFlags& flags,
 	  uint64_t& portRangeHash)
 	  : // This may throw.
+	    // 调用PortManager的BindUdp方法在指定范围内绑定端口，并传递给UdpSocketHandle的构造函数
 	    ::UdpSocketHandle::UdpSocketHandle(
 	      RTC::PortManager::BindUdp(ip, minPort, maxPort, flags, portRangeHash)),
 	    listener(listener), fixedPort(false)
@@ -57,7 +59,7 @@ namespace RTC
 			return;
 		}
 
-		// Notify the reader.
+		// 通知读取器
 		this->listener->OnUdpSocketPacketReceived(this, data, len, addr);
 	}
 } // namespace RTC

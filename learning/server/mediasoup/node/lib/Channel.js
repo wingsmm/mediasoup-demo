@@ -199,17 +199,18 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
             requestOffset = request_1.Request.createRequest(this.#bufferBuilder, id, method, handlerIdOffset, request_1.Body.NONE, 0);
         }
         const messageOffset = message_1.Message.createMessage(this.#bufferBuilder, message_1.Body.Request, requestOffset);
-        // Finalizes the buffer and adds a 4 byte prefix with the size of the buffer.
+        // 完成缓冲区的构建，并在前面添加4字节的前缀，表示缓冲区的大小.
         this.#bufferBuilder.finishSizePrefixed(messageOffset);
-        // Create a new buffer with this data so multiple contiguous flatbuffers
-        // do not point to the builder buffer overriding others info.
+     
+        // 创建一个新的缓冲区来保存这些数据，以确保多个连续的FlatBuffers不会指向构建器缓冲区而覆盖其他信息
         const buffer = new Uint8Array(this.#bufferBuilder.asUint8Array());
-        // Clear the buffer builder so it's reused for the next request.
+        // 清空缓冲区构建器，以便为下一个请求重用.
         this.#bufferBuilder.clear();
         if (buffer.byteLength > MESSAGE_MAX_LEN) {
             throw new Error(`request too big [method:${request_1.Method[method]}]`);
         }
-        // This may throw if closed or remote side ended.
+        // 如果通道已关闭或远程端已结束连接，则以下写入操作可能会抛出异常.
+        // 向管道写入数据，通知c++层
         this.#producerSocket.write(buffer, 'binary');
         return new Promise((pResolve, pReject) => {
             const sent = {
@@ -231,7 +232,7 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
                     pReject(new errors_1.InvalidStateError(`Channel closed, pending request aborted [method:${request_1.Method[method]}, id:${id}]`));
                 },
             };
-            // Add sent stuff to the map.
+            // 将已发送的请求信息添加到映射中 .
             this.#sents.set(id, sent);
         });
     }

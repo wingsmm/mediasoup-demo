@@ -50,7 +50,7 @@ inline static void onSend(uv_udp_send_t* req, int status)
 		socket->OnUvSend(status, cb);
 	}
 
-	// Delete the UvSendData struct (it will delete the store and cb too).
+	// 删除handle指向的uv_udp_t对象.
 	delete sendData;
 }
 
@@ -79,7 +79,7 @@ UdpSocketHandle::UdpSocketHandle(uv_udp_t* uvHandle) : uvHandle(uvHandle)
 		MS_THROW_ERROR("uv_udp_recv_start() failed: %s", uv_strerror(err));
 	}
 
-	// Set local address.
+	// 设置本地地址.
 	if (!SetLocalAddress())
 	{
 		uv_close(reinterpret_cast<uv_handle_t*>(this->uvHandle), static_cast<uv_close_cb>(onCloseUdp));
@@ -379,13 +379,13 @@ inline void UdpSocketHandle::OnUvRecv(
 {
 	MS_TRACE();
 
-	// NOTE: Ignore if there is nothing to read or if it was an empty datagram.
+	// 注意：如果没有可读的数据或数据报为空，则忽略.
 	if (nread == 0)
 	{
 		return;
 	}
 
-	// Check flags.
+	// 检查标志位.
 	if ((flags & UV_UDP_PARTIAL) != 0u)
 	{
 		MS_ERROR("received datagram was truncated due to insufficient buffer, ignoring it");
@@ -393,16 +393,16 @@ inline void UdpSocketHandle::OnUvRecv(
 		return;
 	}
 
-	// Data received.
+	// 收到数据.
 	if (nread > 0)
 	{
-		// Update received bytes.
+		// 更新接收到的字节数.
 		this->recvBytes += nread;
 
-		// Notify the subclass.
+		// 通知子类.
 		UserOnUdpDatagramReceived(reinterpret_cast<uint8_t*>(buf->base), nread, addr);
 	}
-	// Some error.
+	// 发生某些错误.
 	else
 	{
 		MS_DEBUG_DEV("read error: %s", uv_strerror(nread));

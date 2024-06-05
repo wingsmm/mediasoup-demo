@@ -30,46 +30,58 @@ namespace RTC
 	/* Instance methods. */
 
 	PlainTransport::PlainTransport(
-	  RTC::Shared* shared,
-	  const std::string& id,
-	  RTC::Transport::Listener* listener,
-	  const FBS::PlainTransport::PlainTransportOptions* options)
-	  : RTC::Transport::Transport(shared, id, listener, options->base())
+	  RTC::Shared* shared,													// RTC共享实例
+	  const std::string& id,												// 传输实例的ID
+	  RTC::Transport::Listener* listener,									// 传输监听器
+	  const FBS::PlainTransport::PlainTransportOptions* options)			// FlatBuffers序列化选项
+	  : RTC::Transport::Transport(shared, id, listener, options->base())	// 调用基类构造函数
 	{
 		MS_TRACE();
-
+		// 检查监听协议是否为UDP，如果不是则抛出类型错误异常
 		if (options->listenInfo()->protocol() != FBS::Transport::Protocol::UDP)
 		{
 			MS_THROW_TYPE_ERROR("unsupported listen protocol");
 		}
-
+		// 初始化本地监听信息
 		this->listenInfo.ip.assign(options->listenInfo()->ip()->str());
-
+		
+		// 标准化IP地址，可能会抛出异常  
 		// This may throw.
 		Utils::IP::NormalizeIp(this->listenInfo.ip);
-
+		// 如果提供了已公告地址，则使用它
 		if (flatbuffers::IsFieldPresent(
 		      options->listenInfo(), FBS::Transport::ListenInfo::VT_ANNOUNCEDADDRESS))
 		{
 			this->listenInfo.announcedAddress.assign(options->listenInfo()->announcedAddress()->str());
 		}
-
+		// 监听端口及端口范围 
 		this->listenInfo.port               = options->listenInfo()->port();
 		this->listenInfo.portRange.min      = options->listenInfo()->portRange()->min();
 		this->listenInfo.portRange.max      = options->listenInfo()->portRange()->max();
+
+		// 发送和接收缓冲区大小
 		this->listenInfo.sendBufferSize     = options->listenInfo()->sendBufferSize();
 		this->listenInfo.recvBufferSize     = options->listenInfo()->recvBufferSize();
+
+		// 监听标志位（如IPv6仅模式，UDP端口重用等）
 		this->listenInfo.flags.ipv6Only     = options->listenInfo()->flags()->ipv6Only();
 		this->listenInfo.flags.udpReusePort = options->listenInfo()->flags()->udpReusePort();
-
+		// RTCP复用标志位
 		this->rtcpMux = options->rtcpMux();
+		// 是否启用Comedia（通常与STUN/TURN服务器相关） 
 		this->comedia = options->comedia();
 
+		// 如果 rtcpMux 为 true，则不需要单独配置 RTCP 的监听信息，因为 RTP 和 RTCP 将复用同一个 UDP 端口
 		if (!this->rtcpMux)
-		{
+		{	// 检查是否提供了 RTCP 监听信息（rtcpListenInfo） 
+			// FlatBuffers 中的 IsFieldPresent 函数用于检查序列化后的数据结构中是否包含某个字段
 			if (flatbuffers::IsFieldPresent(
 			      options, FBS::PlainTransport::PlainTransportOptions::VT_RTCPLISTENINFO))
 			{
+				// 如果提供了 RTCP 监听信息，则进行 RTCP 监听配置  
+        	    // 这里会获取 RTCP 监听的 IP 地址、端口、端口范围、缓冲区大小等信息  
+                // 并将这些信息设置到 rtcpListenInfo 结构体中  
+				
 				if (options->rtcpListenInfo()->protocol() != FBS::Transport::Protocol::UDP)
 				{
 					MS_THROW_TYPE_ERROR("unsupported RTCP listen protocol");
@@ -96,26 +108,31 @@ namespace RTC
 				this->rtcpListenInfo.flags.udpReusePort = options->rtcpListenInfo()->flags()->udpReusePort();
 			}
 			// If rtcpListenInfo is not given, just clone listenInfo.
+			// 如果未提供RTCP监听信息，则克隆监听信息作为RTCP监听信息
 			else
 			{
 				this->rtcpListenInfo = this->listenInfo;
 			}
 		}
-
+ 		// 如果启用了SRTP加密
 		if (options->enableSrtp())
 		{
+			// 检查是否提供了SRTP加密套件，如果没有则抛出类型错误异常 
 			if (!options->srtpCryptoSuite().has_value())
 			{
 				MS_THROW_TYPE_ERROR("missing srtpCryptoSuite");
 			}
 
-			// NOTE: The SRTP crypto suite may change later on connect().
+    		// NOTE: 在后续的connect()方法中，SRTP加密套件可能会发生变化  
+    		// 根据提供的SRTP加密套件设置SRTP主密钥长度  
+    		// SRTP主密钥长度是根据加密套件来确定的  
 			this->srtpCryptoSuite = SrtpSession::CryptoSuiteFromFbs(options->srtpCryptoSuite().value());
-
+			// 根据设置的SRTP加密套件来决定SRTP主密钥的长度
 			switch (this->srtpCryptoSuite)
 			{
 				case RTC::SrtpSession::CryptoSuite::AEAD_AES_256_GCM:
 				{
+					// 对于AEAD_AES_256_GCM加密套件，设置相应的主密钥长度
 					this->srtpMasterLength = SrtpAesGcm256MasterLength;
 
 					break;
@@ -123,6 +140,7 @@ namespace RTC
 
 				case RTC::SrtpSession::CryptoSuite::AEAD_AES_128_GCM:
 				{
+					// 对于AEAD_AES_128_GCM加密套件，设置相应的主密钥长度
 					this->srtpMasterLength = SrtpAesGcm128MasterLength;
 
 					break;
@@ -131,6 +149,7 @@ namespace RTC
 				case RTC::SrtpSession::CryptoSuite::AES_CM_128_HMAC_SHA1_80:
 				case RTC::SrtpSession::CryptoSuite::AES_CM_128_HMAC_SHA1_32:
 				{
+					// 对于AES_CM_128_HMAC_SHA1_80和AES_CM_128_HMAC_SHA1_32加密套件，设置相同的主密钥长度 
 					this->srtpMasterLength = SrtpMasterLength;
 
 					break;
@@ -138,20 +157,24 @@ namespace RTC
 
 				default:
 				{
+					// 如果加密套件未知，则终止程序运行
 					MS_ABORT("unknown SRTP crypto suite");
 				}
 			}
-
+			// 生成指定长度的随机SRTP主密钥
 			this->srtpKey       = Utils::Crypto::GetRandomString(this->srtpMasterLength);
+			// 将生成的SRTP主密钥进行Base64编码，以便后续传输或存储  
 			this->srtpKeyBase64 = Utils::String::Base64Encode(this->srtpKey);
 		}
 
 		try
 		{
+			// 尝试创建 UDP 套接字用于 RTP 传输  
+    		// 首先检查是否指定了端口范围
 			if (this->listenInfo.portRange.min != 0 && this->listenInfo.portRange.max != 0)
 			{
 				uint64_t portRangeHash{ 0u };
-
+				// 创建 UDP 套接字，使用指定的 IP 地址、端口范围、标志位和端口范围哈希值 
 				this->udpSocket = new RTC::UdpSocket(
 				  this,
 				  this->listenInfo.ip,
@@ -160,18 +183,21 @@ namespace RTC
 				  this->listenInfo.flags,
 				  portRangeHash);
 			}
+			// 如果只指定了单一端口而没有指定端口范围
 			else if (this->listenInfo.port != 0)
 			{
+				// 创建 UDP 套接字，使用指定的 IP 地址、端口和标志位
 				this->udpSocket = new RTC::UdpSocket(
 				  this, this->listenInfo.ip, this->listenInfo.port, this->listenInfo.flags);
 			}
-			// NOTE: This is temporal to allow deprecated usage of worker port range.
-			// In the future this should throw since |port| or |portRange| will be
-			// required.
+			// 如果没有指定端口或端口范围（这是临时允许的做法，未来可能会抛出异常）  
+    		// NOTE: 这是为了暂时允许已弃用的工作进程端口范围用法。  
+    		// 在未来，应该要求提供 |port| 或 |portRange|。 
 			else
 			{
+				// 初始化端口范围哈希值
 				uint64_t portRangeHash{ 0u };
-
+				// 使用默认的工作进程最小和最大端口范围创建 UDP 套接字
 				this->udpSocket = new RTC::UdpSocket(
 				  this,
 				  this->listenInfo.ip,
@@ -180,21 +206,22 @@ namespace RTC
 				  this->listenInfo.flags,
 				  portRangeHash);
 			}
-
+ 			// 如果指定了发送缓冲区大小，则设置 UDP 套接字的发送缓冲区大小  
+    		// NOTE: 这可能会抛出异常
 			if (this->listenInfo.sendBufferSize != 0)
 			{
-				// NOTE: This may throw.
 				this->udpSocket->SetSendBufferSize(this->listenInfo.sendBufferSize);
 			}
-
+			// 如果指定了接收缓冲区大小，则设置 UDP 套接字的接收缓冲区大小  
+    		// NOTE: 这可能会抛出异常（例如，如果请求的大小不受支持）
 			if (this->listenInfo.recvBufferSize != 0)
 			{
-				// NOTE: This may throw.
 				this->udpSocket->SetRecvBufferSize(this->listenInfo.recvBufferSize);
 			}
-
+			// 如果未启用 RTCP 复用（rtcpMux 为 false）
 			if (!this->rtcpMux)
 			{
+				// 为 RTCP 创建 UDP 套接字（逻辑与 RTP 类似）
 				if (this->rtcpListenInfo.portRange.min != 0 && this->rtcpListenInfo.portRange.max != 0)
 				{
 					uint64_t portRangeHash{ 0u };
@@ -212,9 +239,8 @@ namespace RTC
 					this->rtcpUdpSocket = new RTC::UdpSocket(
 					  this, this->rtcpListenInfo.ip, this->rtcpListenInfo.port, this->rtcpListenInfo.flags);
 				}
-				// NOTE: This is temporal to allow deprecated usage of worker port range.
-				// In the future this should throw since |port| or |portRange| will be
-				// required.
+				// 注意：这是为了暂时允许已弃用的工作进程端口范围用法。
+				// 在未来，这应该会抛出异常，因为将需要指定 |port| 或 |portRange|。
 				else
 				{
 					uint64_t portRangeHash{ 0u };
@@ -227,7 +253,7 @@ namespace RTC
 					  this->rtcpListenInfo.flags,
 					  portRangeHash);
 				}
-
+ 				// 设置 RTCP UDP 套接字的发送和接收缓冲区大小
 				if (this->rtcpListenInfo.sendBufferSize != 0)
 				{
 					// NOTE: This may throw.
@@ -240,8 +266,8 @@ namespace RTC
 					this->rtcpUdpSocket->SetRecvBufferSize(this->rtcpListenInfo.recvBufferSize);
 				}
 			}
-
-			// NOTE: This may throw.
+   			// 注册通道消息处理器，以便 PlainTransport 可以处理来自 Channel 的请求和通知  
+    		// NOTE: 这可能会抛出异常（例如，如果注册失败）
 			this->shared->channelMessageRegistrator->RegisterHandler(
 			  this->id,
 			  /*channelRequestHandler*/ this,
@@ -249,6 +275,7 @@ namespace RTC
 		}
 		catch (const MediaSoupError& error)
 		{
+			// 如果在创建套接字或注册处理器时发生异常，则清理已创建的套接字并重新抛出异常 
 			delete this->udpSocket;
 			this->udpSocket = nullptr;
 
@@ -942,26 +969,27 @@ namespace RTC
 	{
 		MS_TRACE();
 
-		// Increase receive transmission.
+		// 增加接收传输量.
 		RTC::Transport::DataReceived(len);
 
-		// Check if it's RTCP.
+		// 检查是否为RTCP包.
 		if (RTC::RTCP::Packet::IsRtcp(data, len))
 		{
 			OnRtcpDataReceived(tuple, data, len);
 		}
-		// Check if it's RTP.
+		// 检查是否为RTP包.
 		else if (RTC::RtpPacket::IsRtp(data, len))
 		{
 			OnRtpDataReceived(tuple, data, len);
 		}
-		// Check if it's SCTP.
+		// 检查是否为SCTP包.
 		else if (RTC::SctpAssociation::IsSctp(data, len))
 		{
 			OnSctpDataReceived(tuple, data, len);
 		}
 		else
 		{
+			// 输出警告信息，表示忽略接收到的未知类型的包。
 			MS_WARN_DEV("ignoring received packet of unknown type");
 		}
 	}

@@ -121,7 +121,10 @@ class Worker extends enhancedEvents_1.EnhancedEventEmitter {
         }
       );
       this.#pid = this.#child.pid;
+      // 用于创建通讯的管道
       this.#channel = new Channel_1.Channel({
+        // producerSocket stdio[3] 用来发送数据给子进程
+        // consumerSocket stdio[4] 用来接收数据
         producerSocket: this.#child.stdio[3],
         consumerSocket: this.#child.stdio[4],
         pid: this.#pid,
@@ -389,25 +392,25 @@ class Worker extends enhancedEvents_1.EnhancedEventEmitter {
         return webRtcServer;
     }
     /**
-     * Create a Router.
+     * 创建一个 Router.
      */
-    // TODO : create router
     async createRouter({ mediaCodecs, appData, } = {}) {
       logger.debug("createRouter()");
       if (appData && typeof appData !== "object") {
         throw new TypeError("if given, appData must be an object");
       }
-      // Clone given media codecs to not modify input data.
+      // 克隆给定的媒体编解码器，以避免修改输入数据.
       const clonedMediaCodecs = utils.clone(mediaCodecs);
       // This may throw.
       const rtpCapabilities =
         ortc.generateRouterRtpCapabilities(clonedMediaCodecs);
       const routerId = utils.generateUUIDv4();
-      // Get flatbuffer builder.
+      // 获取FlatBuffers构建器.
       const createRouterRequestOffset = new FbsWorker.CreateRouterRequestT(
         routerId
       ).pack(this.#channel.bufferBuilder);
-      // create router
+      // 创建路由器
+      // 通过管道通知c++层创建router
       await this.#channel.request(
         FbsRequest.Method.WORKER_CREATE_ROUTER,
         FbsRequest.Body.Worker_CreateRouterRequest,
@@ -422,9 +425,10 @@ class Worker extends enhancedEvents_1.EnhancedEventEmitter {
         channel: this.#channel,
         appData,
       });
+      // 保存创建的router，一个worker上面有多个room，自然存在多个router
       this.#routers.add(router);
       router.on("@close", () => this.#routers.delete(router));
-      // Emit observer event.
+      // 通知观察者.
       this.#observer.safeEmit("newrouter", router);
       return router;
     }

@@ -614,9 +614,11 @@ namespace RTC
 
 			case Channel::ChannelRequest::Method::TRANSPORT_PRODUCE:
 			{
+				// 从请求中获取生产者信息 
 				const auto* body = request->data->body_as<FBS::Transport::ProduceRequest>();
 				auto producerId  = body->producerId()->str();
 
+				// 检查是否已存在具有相同producerId的生产者  
 				if (this->mapProducers.find(producerId) != this->mapProducers.end())
 				{
 					MS_THROW_ERROR("a Producer with same producerId already exists");
@@ -625,8 +627,8 @@ namespace RTC
 				// This may throw.
 				auto* producer = new RTC::Producer(this->shared, producerId, this, body);
 
-				// Insert the Producer into the RtpListener.
-				// This may throw. If so, delete the Producer and throw.
+				// 将生产者添加到RtpListener中  
+				// 这可能会抛出异常。如果抛出，则删除生产者并重新抛出异常  
 				try
 				{
 					this->rtpListener.AddProducer(producer);
@@ -638,8 +640,8 @@ namespace RTC
 					throw;
 				}
 
-				// Notify the listener.
-				// This may throw if a Producer with same id already exists.
+				// 通知监听器  
+				// 如果已存在具有相同ID的生产者，则可能会抛出异常  
 				try
 				{
 					this->listener->OnTransportNewProducer(this, producer);
@@ -653,15 +655,14 @@ namespace RTC
 					throw;
 				}
 
-				// Insert into the map.
+				// 将生产者添加到映射中
 				this->mapProducers[producerId] = producer;
 
 				MS_DEBUG_DEV("Producer created [producerId:%s]", producerId.c_str());
 
-				// Take the transport related RTP header extensions of the Producer and
-				// add them to the Transport.
-				// NOTE: Producer::GetRtpHeaderExtensionIds() returns the original
-				// header extension ids of the Producer (and not their mapped values).
+				// 获取生产者的RTP头扩展，并将它们添加到传输中  
+				// 注意：Producer::GetRtpHeaderExtensionIds() 返回的是生产者原始的  
+				// 头扩展ID（而不是它们映射后的值）  
 				const auto& producerRtpHeaderExtensionIds = producer->GetRtpHeaderExtensionIds();
 
 				if (producerRtpHeaderExtensionIds.mid != 0u)
@@ -690,26 +691,26 @@ namespace RTC
 					  producerRtpHeaderExtensionIds.transportWideCc01;
 				}
 
-				// Create status response.
+				// 创建状态响应 
 				auto responseOffset = FBS::Transport::CreateProduceResponse(
 				  request->GetBufferBuilder(), FBS::RtpParameters::Type(producer->GetType()));
 
 				request->Accept(FBS::Response::Body::Transport_ProduceResponse, responseOffset);
 
-				// Check if TransportCongestionControlServer or REMB server must be
-				// created.
+				// 检查是否需要创建TransportCongestionControlServer或REMB服务器
 				const auto& rtpHeaderExtensionIds = producer->GetRtpHeaderExtensionIds();
 				const auto& codecs                = producer->GetRtpParameters().codecs;
 
-				// Set TransportCongestionControlServer.
+				// 设置 TransportCongestionControlServer.
 				if (!this->tccServer)
 				{
 					bool createTccServer{ false };
 					RTC::BweType bweType;
 
-					// Use transport-cc if:
-					// - there is transport-wide-cc-01 RTP header extension, and
-					// - there is "transport-cc" in codecs RTCP feedback.
+					// 如果满足以下条件，则使用transport-cc：  
+					// - 存在transport-wide-cc-01 RTP头扩展，并且  
+					// - codecs RTCP反馈中存在"transport-cc"  
+					//  
 					//
 					// clang-format off
 					if (
@@ -731,10 +732,10 @@ namespace RTC
 						createTccServer = true;
 						bweType         = RTC::BweType::TRANSPORT_CC;
 					}
-					// Use REMB if:
-					// - there is abs-send-time RTP header extension, and
-					// - there is "remb" in codecs RTCP feedback.
-					//
+					// 如果满足以下条件，则使用REMB：  
+					// - 存在abs-send-time RTP头扩展，并且  
+					// - codecs RTCP反馈中存在"remb"  
+					//  
 					// clang-format off
 					else if (
 						rtpHeaderExtensionIds.absSendTime != 0u &&
@@ -1545,26 +1546,28 @@ namespace RTC
 	{
 		MS_TRACE();
 
-#ifdef MS_RTC_LOGGER_RTP
+#ifdef MS_RTC_LOGGER_RTP 
+		// 设置RTP日志记录中的传输ID
 		packet->logger.recvTransportId = this->id;
 #endif
 
-		// Apply the Transport RTP header extension ids so the RTP listener can use them.
+		// 应用Transport的RTP头部扩展ID，以便RTP监听器可以使用它们.
 		packet->SetMidExtensionId(this->recvRtpHeaderExtensionIds.mid);
 		packet->SetRidExtensionId(this->recvRtpHeaderExtensionIds.rid);
 		packet->SetRepairedRidExtensionId(this->recvRtpHeaderExtensionIds.rrid);
 		packet->SetAbsSendTimeExtensionId(this->recvRtpHeaderExtensionIds.absSendTime);
 		packet->SetTransportWideCc01ExtensionId(this->recvRtpHeaderExtensionIds.transportWideCc01);
 
+		// 获取当前时间（毫秒）
 		auto nowMs = DepLibUV::GetTimeMs();
 
-		// Feed the TransportCongestionControlServer.
+		// 供给TransportCongestionControlServer.
 		if (this->tccServer)
 		{
 			this->tccServer->IncomingPacket(nowMs, packet);
 		}
 
-		// Get the associated Producer.
+		// 获取关联的Producer.
 		RTC::Producer* producer = this->rtpListener.GetProducer(packet);
 
 		if (!producer)
@@ -1579,7 +1582,7 @@ namespace RTC
 			  packet->GetSsrc(),
 			  packet->GetPayloadType());
 
-			// Tell the child class to remove this SSRC.
+			// 通知子类移除此SSRC.
 			RecvStreamClosed(packet->GetSsrc());
 
 			delete packet;
@@ -1593,7 +1596,7 @@ namespace RTC
 		//   packet->GetPayloadType(),
 		//   producer->id.c_str());
 
-		// Pass the RTP packet to the corresponding Producer.
+		// 将RTP数据包传递给相应的Producer.
 		auto result = producer->ReceiveRtpPacket(packet);
 
 		switch (result)

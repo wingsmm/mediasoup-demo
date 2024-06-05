@@ -274,22 +274,25 @@ namespace RTC
 
 			case Channel::ChannelRequest::Method::ROUTER_CREATE_PLAINTRANSPORT:
 			{
+				// 从请求中获取创建PlainTransport的参数
 				const auto* body = request->data->body_as<FBS::Router::CreatePlainTransportRequest>();
+				// 获取传输ID 
 				auto transportId = body->transportId()->str();
 
 				// This may throw.
+				// 检查是否存在相同的transportId，避免重复创建
 				CheckNoTransport(transportId);
-
+				// 创建一个新的PlainTransport实例
 				auto* plainTransport =
 				  new RTC::PlainTransport(this->shared, transportId, this, body->options());
 
-				// Insert into the map.
+    			// 将新创建的PlainTransport实例添加到map中，方便后续查找和管理  
 				this->mapTransports[transportId] = plainTransport;
-
+				// 输出调试信息，表示PlainTransport已经创建 
 				MS_DEBUG_DEV("PlainTransport created [transportId:%s]", transportId.c_str());
 
 				auto dumpOffset = plainTransport->FillBuffer(request->GetBufferBuilder());
-
+				// 接受请求，并返回PlainTransport的信息作为响应 
 				request->Accept(FBS::Response::Body::PlainTransport_DumpResponse, dumpOffset);
 
 				break;

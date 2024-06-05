@@ -110,61 +110,62 @@ namespace RTC
 	void TransportCongestionControlServer::IncomingPacket(uint64_t nowMs, const RTC::RtpPacket* packet)
 	{
 		MS_TRACE();
-
+		// 根据带宽估算类型进行处理 
 		switch (this->bweType)
 		{
+			// 传输拥塞控制类型
 			case RTC::BweType::TRANSPORT_CC:
 			{
 				uint16_t wideSeqNumber;
-
+				// 读取传输范围的CC扩展头
 				if (!packet->ReadTransportWideCc01(wideSeqNumber))
 				{
 					break;
 				}
 
-				// Only insert the packet when receiving it for the first time.
+				// 仅当首次收到数据包时插入记录
 				if (!this->mapPacketArrivalTimes.try_emplace(wideSeqNumber, nowMs).second)
 				{
 					break;
 				}
 
-				// We may receive packets with sequence number lower than the one in
-				// previous tcc feedback, these packets may have been reported as lost
-				// previously, therefore we need to reset the start sequence num for the
-				// next tcc feedback.
+				// 我们可能会收到序列号低于上一次TCC反馈中的数据包，  
+            	// 这些数据包可能之前已经被报告为丢失，  
+            	// 因此我们需要为下一次TCC反馈重置开始序列号  
 				if (
 				  !this->transportWideSeqNumberReceived ||
 				  RTC::SeqManager<uint16_t>::IsSeqLowerThan(
 				    wideSeqNumber, this->transportCcFeedbackWideSeqNumStart))
 				{
+					// 重置开始序列号
 					this->transportCcFeedbackWideSeqNumStart = wideSeqNumber;
 				}
-
+				// 标记已接收到宽序列号
 				this->transportWideSeqNumberReceived = true;
-
+				// 可能删除旧的数据包到达时间记录
 				MayDropOldPacketArrivalTimes(wideSeqNumber, nowMs);
 
 				// Update the RTCP media SSRC of the ongoing Transport-CC Feedback packet.
+				// 更新正在进行的传输-CC反馈数据包的RTCP媒体SSRC 
 				this->transportCcFeedbackSenderSsrc = 0u;
 				this->transportCcFeedbackMediaSsrc  = packet->GetSsrc();
-
+				// 可能发送限制REMB反馈
 				MaySendLimitationRembFeedback(nowMs);
 
 				break;
 			}
-
+			// REMB带宽估算类型 
 			case RTC::BweType::REMB:
 			{
 				uint32_t absSendTime;
-
+				// 读取绝对发送时间扩展头
 				if (!packet->ReadAbsSendTime(absSendTime))
 				{
 					break;
 				}
 
-				// NOTE: nowMs is uint64_t but we need to "convert" it to int64_t before
-				// we give it to libwebrtc lib (althought this is implicit in the
-				// conversion so it would be converted within the method call).
+				// 注意：nowMs是uint64_t类型，但在我们将其传递给libwebrtc库之前，  
+            	// 需要将其“转换”为int64_t（尽管在方法调用中会进行隐式转换）
 				auto nowMsInt64 = static_cast<int64_t>(nowMs);
 
 				this->rembServer->IncomingPacket(nowMsInt64, packet->GetPayloadLength(), *packet, absSendTime);

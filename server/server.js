@@ -3,6 +3,12 @@
 process.title = 'mediasoup-demo-server';
 process.env.DEBUG = process.env.DEBUG || '*INFO* *WARN* *ERROR*';
 
+require('./lib/initEnv');
+
+// 打印环境变量MEDIASOUP_LISTEN_IP的值  
+// eslint-disable-next-line no-console
+console.log('MEDIASOUP_LISTEN_IP:', process.env.MEDIASOUP_LISTEN_IP);
+
 const config = require('./config');
 
 /* eslint-disable no-console */
@@ -23,6 +29,8 @@ const utils = require('./lib/utils');
 const Room = require('./lib/Room');
 const interactiveServer = require('./lib/interactiveServer');
 const interactiveClient = require('./lib/interactiveClient');
+
+
 
 const logger = new Logger();
 

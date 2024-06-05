@@ -108,8 +108,7 @@ async function runMediasoupWorkers()
     const worker = await mediasoup.createWorker(
       // 底层调用fork创建子进程，传入相关参数
       {
-        dtlsCertificateFile:
-          config.mediasoup.workerSettings.dtlsCertificateFile,
+        dtlsCertificateFile: config.mediasoup.workerSettings.dtlsCertificateFile,
         dtlsPrivateKeyFile: config.mediasoup.workerSettings.dtlsPrivateKeyFile,
         logLevel: config.mediasoup.workerSettings.logLevel,
         logTags: config.mediasoup.workerSettings.logTags,
@@ -490,10 +489,10 @@ async function runProtooWebSocketServer()
         // 如果是第一个用户，则创建房间，不然就加入房间
         const room = await getOrCreateRoom({ roomId, consumerReplicas });
 
-        // 接受 protoo WebSocket 连接。.
+        // 接受 protoo WebSocket 连接。
         const protooWebSocketTransport = accept();
         
-		// 各种消息处理，后面分析Room.js会分析这个方法
+		    // 各种消息处理，后面分析Room.js会分析这个方法
         room.handleProtooConnection({ peerId, protooWebSocketTransport });
       })
       .catch((error) => {
@@ -527,7 +526,7 @@ async function getOrCreateRoom({ roomId, consumerReplicas })
   // 如果 Room 不存在，则创建一个新的。
   if (!room) {
     logger.info("creating a new Room [roomId:%s]", roomId);
-
+    // 轮询出一个worker，在该worker上创建一个房间
     const mediasoupWorker = getMediasoupWorker();
 
     room = await Room.create({ mediasoupWorker, roomId, consumerReplicas });

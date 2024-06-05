@@ -42,7 +42,7 @@ namespace RTC
 	{
 		MS_TRACE();
 
-		// First normalize the IP. This may throw if invalid IP.
+		// 首先规范化IP地址。如果IP地址无效，可能会抛出异常。  
 		Utils::IP::NormalizeIp(ip);
 
 		int err;
@@ -104,7 +104,7 @@ namespace RTC
 			}
 		}
 
-		// Set the port into the sockaddr struct.
+		// 将端口设置到sockaddr结构体中。
 		switch (family)
 		{
 			case AF_INET:
@@ -122,7 +122,7 @@ namespace RTC
 			}
 		}
 
-		// Try to bind on it.
+		// 尝试绑定。
 		switch (protocol)
 		{
 			case Protocol::UDP:
@@ -178,7 +178,7 @@ namespace RTC
 
 				if (err != 0)
 				{
-					// If it failed, close the handle and check the reason.
+					// 如果绑定失败，关闭句柄并检查原因。  
 					uv_close(reinterpret_cast<uv_handle_t*>(uvHandle), static_cast<uv_close_cb>(onCloseUdp));
 
 					MS_THROW_ERROR(
@@ -201,7 +201,7 @@ namespace RTC
 
 				if (err != 0)
 				{
-					// If it failed, close the handle and check the reason.
+					// 如果绑定失败，关闭句柄并检查原因。
 					uv_close(reinterpret_cast<uv_handle_t*>(uvHandle), static_cast<uv_close_cb>(onCloseTcp));
 
 					MS_THROW_ERROR(
@@ -212,8 +212,8 @@ namespace RTC
 					  uv_strerror(err));
 				}
 
-				// uv_tcp_bind() may succeed even if later uv_listen() fails, so
-				// double check it.
+				// uv_tcp_bind() 可能成功，但后续 uv_listen() 可能失败，因此进行双重检查。  
+
 				err = uv_listen(
 				  reinterpret_cast<uv_stream_t*>(uvHandle),
 				  256,
@@ -221,7 +221,7 @@ namespace RTC
 
 				if (err != 0)
 				{
-					// If it failed, close the handle and check the reason.
+					// 如果监听失败，关闭句柄并检查原因。
 					uv_close(reinterpret_cast<uv_handle_t*>(uvHandle), static_cast<uv_close_cb>(onCloseTcp));
 
 					MS_THROW_ERROR(
