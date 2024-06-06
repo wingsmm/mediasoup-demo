@@ -18,19 +18,19 @@ const logger = new Logger_1.Logger('Channel');
 const MESSAGE_MAX_LEN = 4194308;
 const PAYLOAD_MAX_LEN = 4194304;
 class Channel extends enhancedEvents_1.EnhancedEventEmitter {
-    // Closed flag.
+    // 关闭标志.
     #closed = false;
-    // Unix Socket instance for sending messages to the worker process.
+    // 用于向工作进程发送消息的 Unix 套接字实例.
     #producerSocket;
-    // Unix Socket instance for receiving messages to the worker process.
+    // 用于从工作进程接收消息的 Unix 套接字实例.
     #consumerSocket;
-    // Next id for messages sent to the worker process.
+    // 下一个发送给工作进程的消息ID.
     #nextId = 0;
-    // Map of pending sent requests.
+    // 等待发送的请求的映射.
     #sents = new Map();
-    // Buffer for reading messages from the worker.
+    // 从工作进程读取消息的缓冲区.
     #recvBuffer = Buffer.alloc(0);
-    // flatbuffers builder.
+    // flatbuffers 构建器.
     #bufferBuilder = new flatbuffers.Builder(1024);
     /**
      * @private
@@ -38,9 +38,11 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
     constructor({ producerSocket, consumerSocket, pid, }) {
         super();
         logger.debug('constructor()');
+        logger.debug('构造函数()');  
+
         this.#producerSocket = producerSocket;
         this.#consumerSocket = consumerSocket;
-        // Read Channel responses/notifications from the worker.
+        // 从工作进程中读取通道响应/通知.
         this.#consumerSocket.on('data', (buffer) => {
             if (!this.#recvBuffer.length) {
                 this.#recvBuffer = buffer;
@@ -50,7 +52,9 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
             }
             if (this.#recvBuffer.length > PAYLOAD_MAX_LEN) {
                 logger.error('receiving buffer is full, discarding all data in it');
-                // Reset the buffer and exit.
+                logger.error('接收缓冲区已满，丢弃其中所有数据');  
+
+                // 重置缓冲区并退出.
                 this.#recvBuffer = Buffer.alloc(0);
                 return;
             }
@@ -59,7 +63,7 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
             while (true) {
                 const readLen = this.#recvBuffer.length - msgStart;
                 if (readLen < 4) {
-                    // Incomplete data.
+                    // 数据不完整.
                     break;
                 }
                 const dataView = new DataView(this.#recvBuffer.buffer, this.#recvBuffer.byteOffset + msgStart);
@@ -99,6 +103,7 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
                 }
                 catch (error) {
                     logger.error(`received invalid message from the worker process: ${error}`);
+                    logger.error(`从工作进程收到无效消息: ${error}`);  
                 }
             }
             if (msgStart != 0) {
@@ -152,6 +157,8 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
      */
     notify(event, bodyType, bodyOffset, handlerId) {
         logger.debug(`notify() [event:${notification_1.Event[event]}]`);
+        logger.debug(`发送通知 [事件:${notification_1.Event[event]}]`);  
+
         if (this.#closed) {
             throw new errors_1.InvalidStateError(`Channel closed, cannot send notification [event:${notification_1.Event[event]}]`);
         }
@@ -180,11 +187,17 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
         }
         catch (error) {
             logger.warn(`notify() | sending notification failed: ${error}`);
+            logger.warn(`发送通知失败: ${error}`);  
+
             return;
         }
     }
     async request(method, bodyType, bodyOffset, handlerId) {
         logger.debug(`request() [method:${request_1.Method[method]}]`);
+        JSON.stringify(internal, null, 4);
+        logger.debug('request() [method:%s, id:%s,internal:%s,data:%s]', method, id, internal, data);
+        logger.debug(`发起请求 [方法:${request_1.Method[method]}]`);  
+
         if (this.#closed) {
             throw new errors_1.InvalidStateError(`Channel closed, cannot send request [method:${request_1.Method[method]}]`);
         }
@@ -240,14 +253,17 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
         const sent = this.#sents.get(response.id());
         if (!sent) {
             logger.error(`received response does not match any sent request [id:${response.id}]`);
+            logger.error(`收到的响应与任何已发送的请求不匹配 [id:${response.id()}]`);  
             return;
         }
         if (response.accepted()) {
             logger.debug(`request succeeded [method:${sent.method}, id:${sent.id}]`);
+            logger.debug(`请求成功 [方法:${sent.method}, id:${sent.id}]`);  
             sent.resolve(response);
         }
         else if (response.error()) {
             logger.warn(`request failed [method:${sent.method}, id:${sent.id}]: ${response.reason()}`);
+            logger.warn(`请求失败 [方法:${sent.method}, id:${sent.id}]: ${response.reason()}`);  
             switch (response.error()) {
                 case 'TypeError': {
                     sent.reject(new TypeError(response.reason()));
@@ -260,6 +276,8 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
         }
         else {
             logger.error(`received response is not accepted nor rejected [method:${sent.method}, id:${sent.id}]`);
+            logger.error(`收到的响应既没有被接受也没有被拒绝 [方法:${sent.method}, id:${sent.id}]`);  
+
         }
     }
     processNotification(notification) {
@@ -269,6 +287,10 @@ class Channel extends enhancedEvents_1.EnhancedEventEmitter {
         // the response, destroying the ordered delivery. So we must wait a bit
         // here.
         // See https://github.com/versatica/mediasoup/issues/510
+
+        // 由于Promise的工作方式，我们可能会先收到来自工作线程的响应，随后收到来自工作线程的通知。如果我们
+        // 立即发送通知，它可能会在响应之前到达其目标，从而破坏了有序传送。所以我们必须在这里稍微等待一下。
+        // 参见 https://github.com/versatica/mediasoup/issues/510
         setImmediate(() => this.emit(notification.handlerId(), notification.event(), notification));
     }
     processLog(pid, log) {

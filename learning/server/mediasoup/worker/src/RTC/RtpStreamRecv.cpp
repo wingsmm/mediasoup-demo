@@ -268,7 +268,7 @@ namespace RTC
 	{
 		MS_TRACE();
 
-		// Call the parent method.
+		// 调用父类方法.
 		if (!RTC::RtpStream::ReceiveStreamPacket(packet))
 		{
 			MS_WARN_TAG(rtp, "packet discarded");
@@ -277,46 +277,48 @@ namespace RTC
 		}
 
 		// Process the packet at codec level.
+		// 在编解码器级别处理数据包
 		if (packet->GetPayloadType() == GetPayloadType())
 		{
 			RTC::Codecs::Tools::ProcessRtpPacket(packet, GetMimeType());
 		}
 
-		// Pass the packet to the NackGenerator.
+		// 将数据包传递给NackGenerator.
 		if (this->params.useNack)
 		{
-			// If there is RTX just provide the NackGenerator with the packet.
+			// 如果有RTX，只需向NackGenerator提供数据包.
 			if (HasRtx())
 			{
 				this->nackGenerator->ReceivePacket(packet, /*isRecovered*/ false);
 			}
-			// If there is no RTX and NackGenerator returns true it means that it
-			// was a NACKed packet.
+			// 如果没有RTX，且NackGenerator返回true，则表示它是一个NACKed数据包.
 			else if (this->nackGenerator->ReceivePacket(packet, /*isRecovered*/ false))
 			{
-				// Mark the packet as retransmitted and repaired.
+				// 将数据包标记为重传和已修复.
 				RTC::RtpStream::PacketRetransmitted(packet);
 				RTC::RtpStream::PacketRepaired(packet);
 			}
 		}
 
 		// Calculate Jitter.
+		// 计算抖动
 		CalculateJitter(packet->GetTimestamp());
 
 		// Padding only packet, do not consider it for counter increase nor
 		// stream activation.
+		// 仅填充数据包，不考虑计数器增加或流激活
 		if (packet->GetPayloadLength() == 0)
 		{
 			return true;
 		}
 
-		// Increase transmission counter.
+		// 增加传输计数器.
 		this->transmissionCounter.Update(packet);
 
-		// Increase media transmission counter.
+		// 增加媒体传输计数器.
 		this->mediaTransmissionCounter.Update(packet);
 
-		// Not inactive anymore.
+		// 不再是非活动状态 .
 		if (this->inactive)
 		{
 			this->inactive = false;
@@ -325,6 +327,7 @@ namespace RTC
 		}
 
 		// Restart the inactivityCheckPeriodicTimer.
+		// 重新启动inactivityCheckPeriodicTimer
 		if (this->inactivityCheckPeriodicTimer)
 		{
 			this->inactivityCheckPeriodicTimer->Restart();

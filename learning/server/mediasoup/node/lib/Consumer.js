@@ -14,31 +14,32 @@ const FbsConsumer = require("./fbs/consumer");
 const FbsConsumerTraceInfo = require("./fbs/consumer/trace-info");
 const rtp_parameters_1 = require("./fbs/rtp-parameters");
 const FbsRtpParameters = require("./fbs/rtp-parameters");
+// 日志记录器实例 
 const logger = new Logger_1.Logger('Consumer');
 class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
-    // Internal data.
+    // 内部数据.
     #internal;
-    // Consumer data.
+    // Consumer 数据.
     #data;
-    // Channel instance.
+    // 通道实例.
     #channel;
-    // Closed flag.
+    // 关闭标志.
     #closed = false;
-    // Custom app data.
+    // 自定义应用数据.
     #appData;
-    // Paused flag.
+    // 暂停标志.
     #paused = false;
-    // Associated Producer paused flag.
+    // 关联的 Producer 暂停标志.
     #producerPaused = false;
-    // Current priority.
+    // 当前优先级.
     #priority = 1;
-    // Current score.
+    // 当前分数.
     #score;
-    // Preferred layers.
+    // 首选视频层.
     #preferredLayers;
-    // Curent layers.
+    // 当前视频层.
     #currentLayers;
-    // Observer instance.
+    // 观察者实例.
     #observer = new enhancedEvents_1.EnhancedEventEmitter();
     /**
      * @private
@@ -46,6 +47,8 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
     constructor({ internal, data, channel, appData, paused, producerPaused, score = { score: 10, producerScore: 10, producerScores: [] }, preferredLayers, }) {
         super();
         logger.debug('constructor()');
+        logger.debug('构造函数()');  
+
         this.#internal = internal;
         this.#data = data;
         this.#channel = channel;
@@ -63,118 +66,119 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
         return this.#internal.consumerId;
     }
     /**
-     * Associated Producer id.
+     * 关联的 Producer id.
      */
     get producerId() {
         return this.#data.producerId;
     }
     /**
-     * Whether the Consumer is closed.
+     * Consumer 是否已关闭.
      */
     get closed() {
         return this.#closed;
     }
     /**
-     * Media kind.
+     * 媒体类型.
      */
     get kind() {
         return this.#data.kind;
     }
     /**
-     * RTP parameters.
+     * RTP 参数.
      */
     get rtpParameters() {
         return this.#data.rtpParameters;
     }
     /**
-     * Consumer type.
+     * Consumer 类型.
      */
     get type() {
         return this.#data.type;
     }
     /**
-     * Whether the Consumer is paused.
+     * Consumer 是否已暂停.
      */
     get paused() {
         return this.#paused;
     }
     /**
-     * Whether the associate Producer is paused.
+     * 关联的 Producer 是否已暂停.
      */
     get producerPaused() {
         return this.#producerPaused;
     }
     /**
-     * Current priority.
+     * 当前优先级.
      */
     get priority() {
         return this.#priority;
     }
     /**
-     * Consumer score.
+     * Consumer 分数.
      */
     get score() {
         return this.#score;
     }
     /**
-     * Preferred video layers.
+     * 首选视频层.
      */
     get preferredLayers() {
         return this.#preferredLayers;
     }
     /**
-     * Current video layers.
+     * 当前视频层.
      */
     get currentLayers() {
         return this.#currentLayers;
     }
     /**
-     * App custom data.
+     * 应用自定义数据.
      */
     get appData() {
         return this.#appData;
     }
     /**
-     * App custom data setter.
+     * 应用自定义数据设置器.
      */
     set appData(appData) {
         this.#appData = appData;
     }
     /**
-     * Observer.
+     * 观察者.
      */
     get observer() {
         return this.#observer;
     }
     /**
      * @private
-     * Just for testing purposes.
+     * 仅用于测试目的.
      */
     get channelForTesting() {
         return this.#channel;
     }
     /**
-     * Close the Consumer.
+     * 关闭 Consumer.
      */
     close() {
         if (this.#closed) {
             return;
         }
         logger.debug('close()');
+        logger.debug('关闭()');  
         this.#closed = true;
-        // Remove notification subscriptions.
+        // 移除通知订阅.
         this.#channel.removeAllListeners(this.#internal.consumerId);
-        /* Build Request. */
+        /* 构建请求. */
         const requestOffset = new FbsTransport.CloseConsumerRequestT(this.#internal.consumerId).pack(this.#channel.bufferBuilder);
         this.#channel
             .request(FbsRequest.Method.TRANSPORT_CLOSE_CONSUMER, FbsRequest.Body.Transport_CloseConsumerRequest, requestOffset, this.#internal.transportId)
             .catch(() => { });
         this.emit('@close');
-        // Emit observer event.
+        // 触发观察者事件.
         this.#observer.safeEmit('close');
     }
     /**
-     * Transport was closed.
+     * 传输已关闭.
      *
      * @private
      */
@@ -183,11 +187,12 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
             return;
         }
         logger.debug('transportClosed()');
+        logger.debug('传输已关闭()');  
         this.#closed = true;
-        // Remove notification subscriptions.
+        // 移除通知订阅.
         this.#channel.removeAllListeners(this.#internal.consumerId);
         this.safeEmit('transportclose');
-        // Emit observer event.
+        // 触发观察者事件.
         this.#observer.safeEmit('close');
     }
     /**
@@ -196,53 +201,56 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
     async dump() {
         logger.debug('dump()');
         const response = await this.#channel.request(FbsRequest.Method.CONSUMER_DUMP, undefined, undefined, this.#internal.consumerId);
-        /* Decode Response. */
+        /* 解码响应. */
         const data = new FbsConsumer.DumpResponse();
         response.body(data);
         return parseConsumerDumpResponse(data);
     }
     /**
-     * Get Consumer stats.
+     * 获取 Consumer 统计信息.
      */
     async getStats() {
         logger.debug('getStats()');
         const response = await this.#channel.request(FbsRequest.Method.CONSUMER_GET_STATS, undefined, undefined, this.#internal.consumerId);
-        /* Decode Response. */
+        /* 解码响应. */
         const data = new FbsConsumer.GetStatsResponse();
         response.body(data);
         return parseConsumerStats(data);
     }
     /**
-     * Pause the Consumer.
+     * 暂停 Consumer.
      */
     async pause() {
         logger.debug('pause()');
         await this.#channel.request(FbsRequest.Method.CONSUMER_PAUSE, undefined, undefined, this.#internal.consumerId);
         const wasPaused = this.#paused;
         this.#paused = true;
-        // Emit observer event.
+        // 触发观察者事件.
         if (!wasPaused && !this.#producerPaused) {
             this.#observer.safeEmit('pause');
         }
     }
     /**
-     * Resume the Consumer.
+     * 恢复 Consumer.
      */
     async resume() {
         logger.debug('resume()');
+        logger.debug('恢复 Consumer');  
+
         await this.#channel.request(FbsRequest.Method.CONSUMER_RESUME, undefined, undefined, this.#internal.consumerId);
         const wasPaused = this.#paused;
         this.#paused = false;
-        // Emit observer event.
+        // 触发观察者事件.
         if (wasPaused && !this.#producerPaused) {
             this.#observer.safeEmit('resume');
         }
     }
     /**
-     * Set preferred video layers.
+     * 设置首选视频层.
      */
     async setPreferredLayers({ spatialLayer, temporalLayer, }) {
         logger.debug('setPreferredLayers()');
+        logger.debug('设置首选层()'); 
         if (typeof spatialLayer !== 'number') {
             throw new TypeError('spatialLayer must be a number');
         }
@@ -271,10 +279,11 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
         this.#preferredLayers = preferredLayers;
     }
     /**
-     * Set priority.
+     * 设置优先级.
      */
     async setPriority(priority) {
         logger.debug('setPriority()');
+        logger.debug('设置优先级');
         if (typeof priority !== 'number' || priority < 0) {
             throw new TypeError('priority must be a positive number');
         }
@@ -286,24 +295,28 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
         this.#priority = status.priority;
     }
     /**
-     * Unset priority.
+     * 取消设置优先级.
      */
     async unsetPriority() {
         logger.debug('unsetPriority()');
+        logger.debug('取消设置优先级');  
+
         await this.setPriority(1);
     }
     /**
-     * Request a key frame to the Producer.
+     *  向生产者请求一个关键帧.
      */
     async requestKeyFrame() {
         logger.debug('requestKeyFrame()');
+        logger.debug('请求关键帧');
         await this.#channel.request(FbsRequest.Method.CONSUMER_REQUEST_KEY_FRAME, undefined, undefined, this.#internal.consumerId);
     }
     /**
-     * Enable 'trace' event.
+     * 启用 'trace' 事件.
      */
     async enableTraceEvent(types = []) {
         logger.debug('enableTraceEvent()');
+        logger.debug('启用追踪事件'); 
         if (!Array.isArray(types)) {
             throw new TypeError('types must be an array');
         }
@@ -324,9 +337,12 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
         const requestOffset = new FbsConsumer.EnableTraceEventRequestT(fbsEventTypes).pack(this.#channel.bufferBuilder);
         await this.#channel.request(FbsRequest.Method.CONSUMER_ENABLE_TRACE_EVENT, FbsRequest.Body.Consumer_EnableTraceEventRequest, requestOffset, this.#internal.consumerId);
     }
+
+    // 处理来自 Worker 的通知
     handleWorkerNotifications() {
         this.#channel.on(this.#internal.consumerId, (event, data) => {
             switch (event) {
+                // 生产者关闭事件
                 case notification_1.Event.CONSUMER_PRODUCER_CLOSE: {
                     if (this.#closed) {
                         break;
@@ -340,6 +356,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     this.#observer.safeEmit('close');
                     break;
                 }
+                // 生产者暂停事件
                 case notification_1.Event.CONSUMER_PRODUCER_PAUSE: {
                     if (this.#producerPaused) {
                         break;
@@ -352,6 +369,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     }
                     break;
                 }
+                // 生产者恢复事件
                 case notification_1.Event.CONSUMER_PRODUCER_RESUME: {
                     if (!this.#producerPaused) {
                         break;
@@ -364,6 +382,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     }
                     break;
                 }
+                // 消费者得分事件
                 case notification_1.Event.CONSUMER_SCORE: {
                     const notification = new FbsConsumer.ScoreNotification();
                     data.body(notification);
@@ -374,6 +393,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     this.#observer.safeEmit('score', score);
                     break;
                 }
+                // 消费者层级变化事件
                 case notification_1.Event.CONSUMER_LAYERS_CHANGE: {
                     const notification = new FbsConsumer.LayersChangeNotification();
                     data.body(notification);
@@ -386,6 +406,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     this.#observer.safeEmit('layerschange', layers);
                     break;
                 }
+                // 消费者追踪事件
                 case notification_1.Event.CONSUMER_TRACE: {
                     const notification = new FbsConsumer.TraceNotification();
                     data.body(notification);
@@ -398,6 +419,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                     this.#observer.safeEmit('trace', trace);
                     break;
                 }
+                // RTP数据包事件
                 case notification_1.Event.CONSUMER_RTP: {
                     if (this.#closed) {
                         break;
@@ -409,6 +431,7 @@ class Consumer extends enhancedEvents_1.EnhancedEventEmitter {
                 }
                 default: {
                     logger.error('ignoring unknown event "%s"', event);
+                    
                 }
             }
         });

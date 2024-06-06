@@ -386,7 +386,7 @@ class Transport extends enhancedEvents_1.EnhancedEventEmitter {
         return producer;
     }
     /**
-     * Create a Consumer.
+     * 创建一个消费者.
      *
      * @virtual
      */
@@ -401,33 +401,33 @@ class Transport extends enhancedEvents_1.EnhancedEventEmitter {
         else if (mid && (typeof mid !== 'string' || mid.length === 0)) {
             throw new TypeError('if given, mid must be non empty string');
         }
-        // Clone given RTP capabilities to not modify input data.
+        // 克隆给定的 RTP 功能，以不修改输入数据.
         const clonedRtpCapabilities = utils.clone(rtpCapabilities);
-        // This may throw.
+        // 这可能会抛出异常.
         ortc.validateRtpCapabilities(clonedRtpCapabilities);
         const producer = this.getProducerById(producerId);
         if (!producer) {
             throw Error(`Producer with id "${producerId}" not found`);
         }
-        // If enableRtx is not given, set it to true if video and false if audio.
+        // 如果未给出 enableRtx，则根据是视频还是音频将其设置为 true 或 false.
         if (enableRtx === undefined) {
             enableRtx = producer.kind === 'video';
         }
-        // This may throw.
+        // 这可能会抛出异常.
         const rtpParameters = ortc.getConsumerRtpParameters({
             consumableRtpParameters: producer.consumableRtpParameters,
             remoteRtpCapabilities: clonedRtpCapabilities,
             pipe,
             enableRtx,
         });
-        // Set MID.
+        // 设置 MID.
         if (!pipe) {
             if (mid) {
                 rtpParameters.mid = mid;
             }
             else {
                 rtpParameters.mid = `${this.#nextMidForConsumers++}`;
-                // We use up to 8 bytes for MID (string).
+                // 使用最多 8 个字节的字符串来表示 MID.
                 if (this.#nextMidForConsumers === 100000000) {
                     logger.error(`consume() | reaching max MID value "${this.#nextMidForConsumers}"`);
                     this.#nextMidForConsumers = 0;
@@ -446,7 +446,7 @@ class Transport extends enhancedEvents_1.EnhancedEventEmitter {
             pipe,
         });
         const response = await this.channel.request(FbsRequest.Method.TRANSPORT_CONSUME, FbsRequest.Body.Transport_ConsumeRequest, requestOffset, this.internal.transportId);
-        /* Decode Response. */
+        /* 解码响应. */
         const consumeResponse = new FbsTransport.ConsumeResponse();
         response.body(consumeResponse);
         const status = consumeResponse.unpack();
@@ -479,7 +479,7 @@ class Transport extends enhancedEvents_1.EnhancedEventEmitter {
         this.consumers.set(consumer.id, consumer);
         consumer.on('@close', () => this.consumers.delete(consumer.id));
         consumer.on('@producerclose', () => this.consumers.delete(consumer.id));
-        // Emit observer event.
+        // 发出观察者事件.
         this.#observer.safeEmit('newconsumer', consumer);
         return consumer;
     }

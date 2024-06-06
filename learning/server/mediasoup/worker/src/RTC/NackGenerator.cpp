@@ -36,6 +36,7 @@ namespace RTC
 	}
 
 	// Returns true if this is a found nacked packet. False otherwise.
+	// 如果这是一个找到的丢失的数据包，则返回true。否则返回false.
 	bool NackGenerator::ReceivePacket(RTC::RtpPacket* packet, bool isRecovered)
 	{
 		MS_TRACE();
@@ -57,6 +58,7 @@ namespace RTC
 		}
 
 		// Obviously never nacked, so ignore.
+		// 显然从未丢失，所以忽略。
 		if (seq == this->lastSeq)
 		{
 			return false;
@@ -64,11 +66,13 @@ namespace RTC
 
 		// May be an out of order packet, or already handled retransmitted packet,
 		// or a retransmitted packet.
+		// 可能是一个乱序的数据包，或者是一个已经处理过的重传数据包，或者是一个需要重传的数据包。
 		if (SeqManager<uint16_t>::IsSeqLowerThan(seq, this->lastSeq))
 		{
 			auto it = this->nackList.find(seq);
 
 			// It was a nacked packet.
+			// 这是一个已经请求重传的数据包。
 			if (it != this->nackList.end())
 			{
 				MS_DEBUG_DEV(
@@ -76,6 +80,12 @@ namespace RTC
 				  packet->GetSsrc(),
 				  packet->GetSequenceNumber(),
 				  isRecovered ? "true" : "false");
+
+				MS_DEBUG_DEV(
+					"接收到已请求重传的数据包 [ssrc:%" PRIu32 ", seq:%" PRIu16 ", 恢复:%s]",
+					packet->GetSsrc(),
+					packet->GetSequenceNumber(),
+					isRecovered ? "是" : "否");
 
 				auto retries = it->second.retries;
 
@@ -85,12 +95,17 @@ namespace RTC
 			}
 
 			// Out of order packet or already handled NACKed packet.
+			// 乱序数据包或已处理过的请求重传数据包.
 			if (!isRecovered)
 			{
+				// MS_WARN_DEV(
+				//   "ignoring older packet not present in the NACK list [ssrc:%" PRIu32 ", seq:%" PRIu16 "]",
+				//   packet->GetSsrc(),
+				//   packet->GetSequenceNumber());
 				MS_WARN_DEV(
-				  "ignoring older packet not present in the NACK list [ssrc:%" PRIu32 ", seq:%" PRIu16 "]",
-				  packet->GetSsrc(),
-				  packet->GetSequenceNumber());
+					"忽略不在请求重传列表中的旧数据包 [ssrc:%" PRIu32 ", seq:%" PRIu16 "]",
+					packet->GetSsrc(),
+					packet->GetSequenceNumber());
 			}
 
 			return false;
@@ -98,6 +113,7 @@ namespace RTC
 
 		// If we are here it means that we may have lost some packets so seq is
 		// newer than the latest seq seen.
+		// 如果我们在这里，那意味着我们可能丢失了一些数据包，所以seq比最后看到的最新的seq要新。
 
 		if (isKeyFrame)
 		{
@@ -105,6 +121,7 @@ namespace RTC
 		}
 
 		// Remove old keyframes.
+		// 移除旧的关键帧。
 		{
 			auto it = this->keyFrameList.lower_bound(seq - MaxPacketAge);
 
@@ -119,6 +136,7 @@ namespace RTC
 			this->recoveredList.insert(seq);
 
 			// Remove old ones so we don't accumulate recovered packets.
+			// 移除旧的，这样我们就不会积累已恢复的数据包。
 			auto it = this->recoveredList.lower_bound(seq - MaxPacketAge);
 
 			if (it != this->recoveredList.begin())
@@ -128,6 +146,7 @@ namespace RTC
 
 			// Do not let a packet pass if it's newer than last seen seq and came via
 			// RTX.
+			// 如果数据包比最后看到的seq更新，并且是通过RTX传输的，那么不允许它通过。
 			return false;
 		}
 
@@ -136,6 +155,8 @@ namespace RTC
 		this->lastSeq = seq;
 
 		// Check if there are any nacks that are waiting for this seq number.
+		// 检查是否有任何等待此seq号的请求重传。
+
 		const std::vector<uint16_t> nackBatch = GetNackBatch(NackFilter::SEQ);
 
 		if (!nackBatch.empty())
@@ -145,6 +166,8 @@ namespace RTC
 
 		// This is important. Otherwise the running timer (filter:TIME) would be
 		// interrupted and NACKs would never been sent more than once for each seq.
+		// 这很重要。否则，正在运行的计时器（filter:TIME）将被中断，并且对于每个seq，NACKS将永远不会被多次发送。
+
 		if (!this->timer->IsActive())
 		{
 			MayRunTimer();

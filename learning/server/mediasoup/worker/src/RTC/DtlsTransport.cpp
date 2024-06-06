@@ -501,9 +501,9 @@ namespace RTC
 		std::string dtlsSrtpCryptoSuites;
 		int ret;
 
-		/* Set the global DTLS context. */
+		/* 设置全局的DTLS上下文。*/
 
-		// Both DTLS 1.0 and 1.2 (requires OpenSSL >= 1.1.0).
+		// 同时支持DTLS 1.0和1.2（需要OpenSSL >= 1.1.0）
 		DtlsTransport::sslCtx = SSL_CTX_new(DTLS_method());
 
 		if (!DtlsTransport::sslCtx)
@@ -540,30 +540,29 @@ namespace RTC
 			goto error;
 		}
 
-		// Set options.
+		// 设置选项
 		SSL_CTX_set_options(
 		  DtlsTransport::sslCtx,
 		  SSL_OP_CIPHER_SERVER_PREFERENCE | SSL_OP_NO_TICKET | SSL_OP_SINGLE_ECDH_USE |
 		    SSL_OP_NO_QUERY_MTU);
 
-		// Don't use sessions cache.
+		// 不使用会话缓存
 		SSL_CTX_set_session_cache_mode(DtlsTransport::sslCtx, SSL_SESS_CACHE_OFF);
 
-		// Read always as much into the buffer as possible.
-		// NOTE: This is the default for DTLS, but a bug in non latest OpenSSL
-		// versions makes this call required.
+		// 总是尽可能地多读入缓冲区数据
+		// 注：这是DTLS的默认设置，但由于非最新版本的OpenSSL中的一个错误，需要进行此调用
 		SSL_CTX_set_read_ahead(DtlsTransport::sslCtx, 1);
 
 		SSL_CTX_set_verify_depth(DtlsTransport::sslCtx, 4);
 
-		// Require certificate from peer.
+		// 要求对等方提供证书
 		SSL_CTX_set_verify(
 		  DtlsTransport::sslCtx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, onSslCertificateVerify);
 
-		// Set SSL info callback.
+		// 设置SSL信息回调
 		SSL_CTX_set_info_callback(DtlsTransport::sslCtx, onSslInfo);
 
-		// Set ciphers.
+		// 设置密码套件
 		ret = SSL_CTX_set_cipher_list(
 		  DtlsTransport::sslCtx, "DEFAULT:!NULL:!aNULL:!SHA256:!SHA384:!aECDH:!AESGCM+AES256:!aPSK");
 
@@ -574,15 +573,15 @@ namespace RTC
 			goto error;
 		}
 
-		// Enable ECDH ciphers.
-		// DOC: http://en.wikibooks.org/wiki/OpenSSL/Diffie-Hellman_parameters
-		// NOTE: https://code.google.com/p/chromium/issues/detail?id=406458
-		// NOTE: https://bugs.ruby-lang.org/issues/12324
+		// 启用ECDH密码套件
+		// 文档：http://en.wikibooks.org/wiki/OpenSSL/Diffie-Hellman_parameters
+		// 注：https://code.google.com/p/chromium/issues/detail?id=406458
+		// 注：https://bugs.ruby-lang.org/issues/12324
 
-		// For OpenSSL >= 1.0.2.
+		// 适用于OpenSSL >= 1.0.2
 		SSL_CTX_set_ecdh_auto(DtlsTransport::sslCtx, 1);
 
-		// Set the "use_srtp" DTLS extension.
+		// 设置“use_srtp”DTLS扩展.
 		for (auto it = DtlsTransport::srtpCryptoSuites.begin();
 		     it != DtlsTransport::srtpCryptoSuites.end();
 		     ++it)
@@ -598,7 +597,7 @@ namespace RTC
 
 		MS_DEBUG_2TAGS(dtls, srtp, "setting SRTP cryptoSuites for DTLS: %s", dtlsSrtpCryptoSuites.c_str());
 
-		// NOTE: This function returns 0 on success.
+		// 注：此函数在成功时返回0  .
 		ret = SSL_CTX_set_tlsext_use_srtp(DtlsTransport::sslCtx, dtlsSrtpCryptoSuites.c_str());
 
 		if (ret != 0)
@@ -626,7 +625,7 @@ namespace RTC
 	void DtlsTransport::GenerateFingerprints()
 	{
 		MS_TRACE();
-
+		// 遍历指纹算法字符串到指纹算法的映射
 		for (auto& kv : DtlsTransport::string2FingerprintAlgorithm)
 		{
 			const std::string& algorithmString   = kv.first;
@@ -674,9 +673,9 @@ namespace RTC
 					MS_THROW_ERROR("unknown algorithm");
 				}
 			}
-
+			// 对证书进行哈希计算，生成指纹
 			ret = X509_digest(DtlsTransport::certificate, hashFunction, binaryFingerprint, &size);
-
+			// 检查X509_digest函数是否执行成功
 			if (ret == 0)
 			{
 				MS_ERROR("X509_digest() failed");
@@ -684,15 +683,18 @@ namespace RTC
 			}
 
 			// Convert to hexadecimal format in uppercase with colons.
+			// 将二进制指纹转换为十六进制格式（大写，带冒号分隔）
 			for (unsigned int i{ 0 }; i < size; ++i)
 			{
 				std::snprintf(hexFingerprint + (i * 3), 4, "%.2X:", binaryFingerprint[i]);
 			}
 			hexFingerprint[(size * 3) - 1] = '\0';
 
+			// 输出调试信息
 			MS_DEBUG_TAG(dtls, "%-7s fingerprint: %s", algorithmString.c_str(), hexFingerprint);
 
 			// Store it in the vector.
+			// 将指纹信息存储在Fingerprint结构中，并添加到localFingerprints向量中
 			DtlsTransport::Fingerprint fingerprint;
 
 			fingerprint.algorithm = algorithm;
@@ -716,7 +718,7 @@ namespace RTC
 			goto error;
 		}
 
-		// Set this as custom data.
+		// 设置此实例为自定义数据。
 		SSL_set_ex_data(this->ssl, 0, static_cast<void*>(this));
 
 		this->sslBioFromNetwork = BIO_new(BIO_s_mem());
@@ -742,8 +744,7 @@ namespace RTC
 			goto error;
 		}
 
-		// Set the MTU so that we don't send packets that are too large with no
-		// fragmentation.
+		// 设置MTU，避免发送过大的数据包而没有进行分片。
 		SSL_set_mtu(this->ssl, DtlsMtu);
 		DTLS_set_link_mtu(this->ssl, DtlsMtu);
 
@@ -751,14 +752,51 @@ namespace RTC
 		// buffer so we can immediately send those DTLS bytes (containing full DTLS
 		// messages, or valid DTLS fragment messages, or combination of them) to
 		// the endpoint, and hence we honor the configured DTLS MTU.
+		// 我们想要监控OpenSSL写入到我们的|sslBioToNetwork|缓冲区的操作，
+		// 以便我们可以立即将这些DTLS字节（包含完整的DTLS消息，或有效的DTLS分片消息，或它们的组合）发送到端点，
+		// 从而满足配置的DTLS MTU。
+		BIO_set_callback_ex(this->sslBioToNetwork, onSslBioOut);
+		BIO_set_callback_arg(this->sslBioToNetwork, reinterpret_cast<char *>(this));
+		SSL_set_bio(this->ssl, this->sslBioFromNetwork, this->sslBioToNetwork);
+
+		// 设置DTLS计时器间隔的回调函数。
+		DTLS_set_timer_cb(this->ssl, onSslDtlsTimer);
+
+		// 设置DTLS计时器。
+		this->timer = new TimerHandle(this);
+
+		return;
+
+	error:
+
+		// 注意：此时SSL_set_bio()尚未被调用，所以我们必须释放BIOs。
+		if (this->sslBioFromNetwork)
+		{
+			BIO_free(this->sslBioFromNetwork);
+		}
+
+		if (this->sslBioToNetwork)
+		{
+			BIO_free(this->sslBioToNetwork);
+		}
+
+		if (this->ssl)
+		{
+			SSL_free(this->ssl);
+		}
+
+		// 注意：如果调用者没有捕获到这个异常，程序将会中止，但这种情况应该永远不会发生。
+		MS_THROW_ERROR("DtlsTransport实例创建失败");
+	}
+
 		BIO_set_callback_ex(this->sslBioToNetwork, onSslBioOut);
 		BIO_set_callback_arg(this->sslBioToNetwork, reinterpret_cast<char*>(this));
 		SSL_set_bio(this->ssl, this->sslBioFromNetwork, this->sslBioToNetwork);
 
-		// Set callback handler for setting DTLS timer interval.
+		// 设置DTLS计时器间隔的回调函数。
 		DTLS_set_timer_cb(this->ssl, onSslDtlsTimer);
 
-		// Set the DTLS timer.
+		// 设置DTLS计时器。
 		this->timer = new TimerHandle(this);
 
 		return;
@@ -767,6 +805,7 @@ namespace RTC
 
 		// NOTE: At this point SSL_set_bio() was not called so we must free BIOs as
 		// well.
+		// 注意：此时SSL_set_bio()尚未被调用，所以我们必须释放BIOs。
 		if (this->sslBioFromNetwork)
 		{
 			BIO_free(this->sslBioFromNetwork);
@@ -784,6 +823,7 @@ namespace RTC
 
 		// NOTE: If this is not catched by the caller the program will abort, but
 		// this should never happen.
+		// 注意：如果调用者没有捕获到这个异常，程序将会中止，但这种情况应该永远不会发生。
 		MS_THROW_ERROR("DtlsTransport instance creation failed");
 	}
 

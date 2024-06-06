@@ -566,10 +566,10 @@ namespace RTC
 		packet->logger.producerId = this->id;
 #endif
 
-		// Reset current packet.
+		// 重置当前数据包。.
 		this->currentRtpPacket = nullptr;
 
-		// Count number of RTP streams.
+		// 计算RTP流的数量.
 		auto numRtpStreamsBefore = this->mapSsrcRtpStream.size();
 
 		auto* rtpStream = GetRtpStream(packet);
@@ -577,6 +577,7 @@ namespace RTC
 		if (!rtpStream)
 		{
 			MS_WARN_TAG(rtp, "no stream found for received packet [ssrc:%" PRIu32 "]", packet->GetSsrc());
+			MS_WARN_TAG(rtp, "未找到接收数据包对应的流 [ssrc:%" PRIu32 "]", packet->GetSsrc());
 
 #ifdef MS_RTC_LOGGER_RTP
 			packet->logger.Dropped(RtcLogger::RtpPacket::DropReason::RECV_RTP_STREAM_NOT_FOUND);
@@ -585,21 +586,21 @@ namespace RTC
 			return ReceiveRtpPacketResult::DISCARDED;
 		}
 
-		// Pre-process the packet.
+		// 预处理数据包.
 		PreProcessRtpPacket(packet);
 
 		ReceiveRtpPacketResult result;
 		bool isRtx{ false };
 
-		// Media packet.
+		// 媒体数据包.
 		if (packet->GetSsrc() == rtpStream->GetSsrc())
 		{
 			result = ReceiveRtpPacketResult::MEDIA;
 
-			// Process the packet.
+			// 处理数据包.
 			if (!rtpStream->ReceivePacket(packet))
 			{
-				// May have to announce a new RTP stream to the listener.
+				// 可能需要向监听器宣布一个新的RTP流.
 				if (this->mapSsrcRtpStream.size() > numRtpStreamsBefore)
 				{
 					NotifyNewRtpStream(rtpStream);
@@ -612,13 +613,13 @@ namespace RTC
 				return result;
 			}
 		}
-		// RTX packet.
+		// RTX数据包.
 		else if (packet->GetSsrc() == rtpStream->GetRtxSsrc())
 		{
 			result = ReceiveRtpPacketResult::RETRANSMISSION;
 			isRtx  = true;
 
-			// Process the packet.
+			// 处理数据包.
 			if (!rtpStream->ReceiveRtxPacket(packet))
 			{
 #ifdef MS_RTC_LOGGER_RTP
@@ -628,10 +629,11 @@ namespace RTC
 				return result;
 			}
 		}
-		// Should not happen.
+		// 这种情况不应该发生.
 		else
 		{
 			MS_ABORT("found stream does not match received packet");
+			MS_ABORT("找到的流与接收到的数据包不匹配");
 		}
 
 		if (packet->IsKeyFrame())
@@ -641,49 +643,53 @@ namespace RTC
 			  "key frame received [ssrc:%" PRIu32 ", seq:%" PRIu16 "]",
 			  packet->GetSsrc(),
 			  packet->GetSequenceNumber());
+			MS_DEBUG_TAG(
+				rtp,
+				"接收到关键帧 [ssrc:%" PRIu32 ", seq:%" PRIu16 "]",
+				packet->GetSsrc(),
+				packet->GetSequenceNumber());
 
-			// Tell the keyFrameRequestManager.
+			// 告诉KeyFrameRequestManager.
 			if (this->keyFrameRequestManager)
 			{
 				this->keyFrameRequestManager->KeyFrameReceived(packet->GetSsrc());
 			}
 		}
 
-		// May have to announce a new RTP stream to the listener.
+		// 可能需要向监听器宣布一个新的RTP流.
 		if (this->mapSsrcRtpStream.size() > numRtpStreamsBefore)
 		{
-			// Request a key frame for this stream since we may have lost the first packets
-			// (do not do it if this is a key frame).
+			// 为此流请求一个关键帧，因为我们可能丢失了第一个数据包（如果这是一个关键帧，则不要这样做）.
 			if (this->keyFrameRequestManager && !this->paused && !packet->IsKeyFrame())
 			{
 				this->keyFrameRequestManager->ForceKeyFrameNeeded(packet->GetSsrc());
 			}
 
-			// Update current packet.
+			// 更新当前数据包.
 			this->currentRtpPacket = packet;
 
 			NotifyNewRtpStream(rtpStream);
 
-			// Reset current packet.
+			// 重置当前数据包.
 			this->currentRtpPacket = nullptr;
 		}
 
-		// If paused stop here.
+		// 如果已暂停，则在此停止.
 		if (this->paused)
 		{
 			return result;
 		}
 
-		// May emit 'trace' event.
+		// 可能会发出'trace'事件.
 		EmitTraceEventRtpAndKeyFrameTypes(packet, isRtx);
 
-		// Mangle the packet before providing the listener with it.
+		// 在向监听器提供数据包之前修改数据包.
 		if (!MangleRtpPacket(packet, rtpStream))
 		{
 			return ReceiveRtpPacketResult::DISCARDED;
 		}
 
-		// Post-process the packet.
+		// 后处理数据包.
 		PostProcessRtpPacket(packet);
 
 		this->listener->OnProducerRtpPacketReceived(this, packet);
