@@ -8,3 +8,8 @@ node_modules/
 
 /.vscode/
 build/
+server/.vs/
+server/bin/
+server/obj/
+*.user
+*.njsproj
