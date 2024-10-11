@@ -325,7 +325,8 @@ class Room extends EventEmitter
 			throw new TypeError('wrong body.rtpCapabilities');
 
 		if (this._broadcasters.has(id))
-			throw new Error(`broadcaster with id "${id}" already exists`);
+			return { broadcaster: this._broadcasters.get(id) };
+			// throw new Error(`broadcaster with id "${id}" already exists`);
 
 		const broadcaster =
 		{
@@ -690,6 +691,72 @@ class Room extends EventEmitter
 			rtpParameters : consumer.rtpParameters,
 			type          : consumer.type
 		};
+	}
+
+	/**  
+	 * Connect a Broadcaster mediasoup PlainTransport.  
+	 *  
+	 * @async  
+	 * @param {Object} params - Parameters object  
+	 * @param {String} params.broadcasterId - The broadcaster ID  
+	 * @param {String} params.transportId - The transport ID  
+	 * @param {String} params.ip - The IP address  
+	 * @param {Number} params.port - The port number  
+	 * @param {Number} params.rtcpport - The RTCP port number  
+	 */  
+	// eslint-disable-next-line max-len
+	async connectBroadcasterPlainTransport({ broadcasterId, transportId, ip, port, rtcpport }) 
+	{  
+		const broadcaster = this._broadcasters.get(broadcasterId);  
+  
+		if (!broadcaster)  
+			throw new Error(`broadcaster with id "${broadcasterId}" does not exist`);  
+  
+		const transport = broadcaster.data.transports.get(transportId);  
+  
+		if (!transport)  
+			throw new Error(`transport with id "${transportId}" does not exist`);  
+  
+		await transport.connect({  
+			ip       : ip,  
+			port     : port,  
+			rtcpPort : rtcpport  
+		});  
+	}  
+  
+	/**  
+	 * Connect a Broadcaster mediasoup requestConsumerKeyFrame.  
+	 *  
+	 * @async  
+	 * @param {Object} params - Parameters object  
+	 * @param {String} params.broadcasterId - The broadcaster ID  
+	 * @param {String} params.consumeId - The consumer ID  
+	 */  
+	async requestConsumerKeyFrame({ broadcasterId, consumeId }) 
+	{  
+		const broadcaster = this._broadcasters.get(broadcasterId);  
+  
+		if (!broadcaster)  
+			throw new Error(`broadcaster with id "${broadcasterId}" does not exist`);  
+  
+		const consumer = broadcaster.data.consumers.get(consumeId);  
+  
+		if (!consumer)  
+			throw new Error(`consumer with id "${consumeId}" does not exist`);  
+  
+		try 
+		{
+			await consumer.requestKeyFrame();
+			// eslint-disable-next-line newline-before-return
+			return { success: true };
+		}
+		catch (error) 
+		{
+			// If requestKeyFrame throws an error, rethrow it with additional context
+			throw new Error(
+				`Error occurred while requesting key frame: ${error.message}`
+			);
+		}  
 	}
 
 	/**

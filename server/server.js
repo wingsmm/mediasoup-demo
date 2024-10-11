@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
 process.title = 'mediasoup-demo-server';
-process.env.DEBUG = process.env.DEBUG || '*INFO* *WARN* *ERROR*';
 
-require('./lib/initEnv');
+require('dotenv').config();
 
 // 打印环境变量MEDIASOUP_LISTEN_IP的值  
 // eslint-disable-next-line no-console
 console.log('MEDIASOUP_LISTEN_IP:', process.env.MEDIASOUP_LISTEN_IP);
+process.env.DEBUG = process.env.DEBUG || '*INFO* *WARN* *ERROR*';
 
 const config = require('./config');
 
@@ -398,6 +398,55 @@ async function createExpressApp()
 			}
 		});
 	
+	/**  
+	 * POST API to connect a Transport belonging to a Broadcaster.  
+	 * Not needed for PlainTransport if it was created with comedia option set to true.  
+	 */  
+	expressApp.post('/rooms/:roomId/broadcasters/:broadcasterId/transports/:transportId/plainconnect', async (req, res, next) => 
+	{  
+		const { broadcasterId, transportId } = req.params;  
+		const { ip, port, rtcpport } = req.body;  
+  
+		try 
+		{  
+			const data = await req.room.connectBroadcasterPlainTransport({  
+				broadcasterId,  
+				transportId,  
+				ip,  
+				port,  
+				rtcpport  
+			});  
+  
+			res.status(200).json(data);  
+		}
+		catch (error) 
+		{  
+			next(error);  
+		}  
+	});  
+  
+	/**  
+	 * POST API to request a key frame from a Consumer belonging to a Broadcaster.  
+	 */  
+	expressApp.post('/rooms/:roomId/broadcasters/:broadcasterId/consume/:consumeId/requestKeyFrame', async (req, res, next) => 
+	{  
+		const { broadcasterId, consumeId } = req.params;  
+  
+		try 
+		{  
+			const data = await req.room.requestConsumerKeyFrame({  
+				broadcasterId,  
+				consumeId  
+			});  
+  
+			res.status(200).json(data);  
+		}
+		catch (error) 
+		{  
+			next(error);  
+		}  
+	});
+
 	/**
 	 * POST API to create a mediasoup DataProducer associated to a Broadcaster.
 	 * The exact Transport in which the DataProducer must be created is signaled in
